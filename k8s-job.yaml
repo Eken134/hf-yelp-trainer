@@ -1,0 +1,39 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hf-yelp-train
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: trainer
+        image: ghcr.io/<DITT-GITHUB-ANVÄNDARNAMN>/hf-yelp:latest   # <-- ändra till ditt registry
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: MODEL_NAME
+          value: prajjwal1/bert-tiny
+        - name: TRAIN_SPLIT
+          value: train[:1000]
+        - name: EVAL_SPLIT
+          value: test[:500]
+        - name: OUT_DIR
+          value: /outputs/model
+        volumeMounts:
+        - name: outputs
+          mountPath: /outputs
+        - name: cache
+          mountPath: /hf_cache
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "1Gi"
+          limits:
+            cpu: "1"
+            memory: "2Gi"
+      volumes:
+      - name: outputs
+        emptyDir: {}
+      - name: cache
+        emptyDir: {}
