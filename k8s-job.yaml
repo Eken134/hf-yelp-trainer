@@ -9,7 +9,7 @@ spec:
       restartPolicy: Never
       containers:
       - name: trainer
-        image: ghcr.io/<DITT-GITHUB-ANVÄNDARNAMN>/hf-yelp:latest   # <-- ändra till ditt registry
+        image: ghcr.io/eken134/hf-yelp-trainer:latest
         imagePullPolicy: IfNotPresent
         env:
         - name: MODEL_NAME
