@@ -15,9 +15,11 @@ COPY requirements.txt .
 
 # Uppgradera pip och installera dependencies
 # PyTorch hämtas från CPU-index som funkar på alla plattformar
-RUN python -m pip install --upgrade pip && \
-    pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu -r requirements.txt
+RUN pip install --upgrade pip && \
+    pip install torch --index-url https://download.pytorch.org/whl/cpu && \
+    pip install -r requirements.txt
 
+    
 # Kopiera träningsscriptet
 COPY hf_train.py .
 
