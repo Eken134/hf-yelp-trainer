@@ -2,12 +2,13 @@ name: Build & Push (multi-arch)
 
 on:
   push:
-    branches: [ "feat/multi-arch" ]   # <-- körs varje gång du pushar till den här branchen
+    branches: [ main ]        # <-- byt till main
     paths:
       - "Dockerfile"
       - "requirements.txt"
       - "hf_train.py"
-  workflow_dispatch:                  # <-- låter dig starta den manuellt i GitHub
+      - ".github/workflows/build-and-push.yml"
+  workflow_dispatch: {}        # <-- behåll manuell körning
 
 permissions:
   contents: read
@@ -43,3 +44,4 @@ jobs:
           tags: |
             ghcr.io/eken134/hf-yelp-trainer:latest
             ghcr.io/eken134/hf-yelp-trainer:${{ github.sha }}
+          provenance: false
