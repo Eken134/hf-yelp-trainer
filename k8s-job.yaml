@@ -6,11 +6,10 @@ spec:
   backoffLimit: 0
   template:
     spec:
-      restartPolicy: Never
       containers:
-      - name: trainer
-        image: ghcr.io/eken134/hf-yelp-trainer:latest
-        imagePullPolicy: IfNotPresent
+        - name: trainer
+          image: ghcr.io/eken134/hf-yelp-trainer:latest
+          imagePullPolicy: Always
         env:
         - name: MODEL_NAME
           value: prajjwal1/bert-tiny
