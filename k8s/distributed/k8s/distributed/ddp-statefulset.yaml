@@ -1,0 +1,113 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ddp-trainer
+  labels: { app: ddp-trainer }
+spec:
+  serviceName: ddp-svc
+  replicas: 2                        # <-- antal pods (noder) du vill använda
+  selector:
+    matchLabels: { app: ddp-trainer }
+  template:
+    metadata:
+      labels: { app: ddp-trainer }
+    spec:
+      restartPolicy: Never
+
+      # Kör bara på amd64 (exkludera RP5/arm64)
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/arch
+                    operator: In
+                    values: ["amd64"]
+        # Se till att pods hamnar på olika noder (en per värd)
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels: { app: ddp-trainer }
+              topologyKey: kubernetes.io/hostname
+
+      # Spridning om anti-affinity inte kan uppfyllas
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: ddp-trainer }
+
+      containers:
+        - name: trainer
+          image: ghcr.io/eken134/hf-yelp-trainer:latest
+          imagePullPolicy: IfNotPresent
+
+          env:
+            # DDP rendezvous/koordination
+            - name: MASTER_ADDR
+              value: ddp-trainer-0.ddp-svc      # pod 0 blir "master"
+            - name: MASTER_PORT
+              value: "29500"
+
+            # DDP storlek: replicas * NPROC_PER_NODE (uppdatera hand i hand)
+            - name: NPROC_PER_NODE
+              value: "4"                         # processer per pod (per nod)
+            - name: WORLD_SIZE
+              value: "8"                         # 2 pods * 4 proc = 8
+
+            # Härleds i entrypoint men bra att ha default
+            - name: RANK
+              value: "0"
+
+            # Tråd-tuning per process (CPU)
+            - name: OMP_NUM_THREADS
+              value: "2"                         # 2 trådar per process
+            - name: TORCH_NUM_THREADS
+              value: "2"
+
+            # Dina existing envs för träningen
+            - { name: MODEL_NAME,  value: prajjwal1/bert-tiny }
+            - { name: TRAIN_SPLIT, value: train[:1000] }
+            - { name: EVAL_SPLIT,  value: test[:500] }
+            - { name: OUT_DIR,     value: /outputs/model }
+
+            # Skicka in pod-namn till skriptet (hamnar i OUT_DIR/<pod>)
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+
+          # Kör torchrun i varje pod
+          command: ["/bin/sh","-lc"]
+          args:
+            - |
+              RANK_NUM=$(hostname | awk -F'-' '{print $NF}')
+              export RANK=${RANK_NUM}
+              echo "Pod=$(hostname)  RANK=$RANK WORLD_SIZE=$WORLD_SIZE  MASTER=${MASTER_ADDR}:${MASTER_PORT}"
+              torchrun \
+                --nnodes=2 \
+                --node_rank=${RANK} \
+                --nproc_per_node=${NPROC_PER_NODE} \
+                --master_addr=${MASTER_ADDR} \
+                --master_port=${MASTER_PORT} \
+                hf_train.py
+
+          ports:
+            - containerPort: 29500
+
+          # Resurser: 4 vCPU per pod -> funkar på slfserver (4) och underutnyttjar freserver (8)
+          # Vill du låsa en hel i7-nod, höj cpu till "8" och minska NPROC/TRÅDAR på slfserver-jobb.
+          resources:
+            requests:
+              cpu: "4"
+              memory: "2Gi"
+            limits:
+              cpu: "4"
+              memory: "4Gi"
+
+          volumeMounts:
+            - name: outputs
+              mountPath: /outputs
+
+      volumes:
+        - name: outputs
+          emptyDir: {}          # byt till PVC/NFS senare för delade checkpoints
